@@ -33,16 +33,10 @@ async def setup_bot_metadata(bot: Bot) -> None:
     except Exception as e:
         logger.warning("Failed setting public commands: %s", e)
 
-    # 2. Admin Menu Commands for configured superadmins
+    # 2. Admin Menu Commands for configured superadmins (Mini App launcher only)
     admin_commands = [
         BotCommand(command="start", description="🚀 Main menu"),
-        BotCommand(command="panel", description="🎛️ Real-time Admin Control Panel"),
-        BotCommand(command="stats", description="📊 Live user & system analytics"),
-        BotCommand(command="broadcast", description="📢 Mass announcement engine"),
-        BotCommand(command="logs", description="📑 Real-time Logs & Topic setup"),
-        BotCommand(command="admins", description="👑 Staff & role directory"),
-        BotCommand(command="groups", description="👥 Registered communities"),
-        BotCommand(command="export", description="📁 Export users database to CSV"),
+        BotCommand(command="admin", description="🎛️ Open SaaS Admin Mini App"),
         BotCommand(command="help", description="📖 View manual")
     ]
 

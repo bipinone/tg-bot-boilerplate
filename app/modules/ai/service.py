@@ -33,8 +33,32 @@ class AIProviderService:
     def clear_memory(self, user_id: int) -> None:
         self.memory.pop(user_id, None)
 
-    async def generate_response(self, user_id: int, prompt: str) -> str:
+    async def resolve_config(self, db: Optional[Any] = None) -> Dict[str, str]:
+        """Resolve AI configuration from DB SaaS settings first, falling back to env."""
+        provider = self.provider
+        api_key = self.api_key
+        model = self.model
+        base_url = self.base_url
+        system_prompt = self.system_prompt
+
+        if db is not None:
+            provider = (await db.get_setting("ai_provider", provider)) or provider
+            api_key = (await db.get_setting("ai_api_key", api_key)) or api_key
+            model = (await db.get_setting("ai_model", model)) or model
+            base_url = (await db.get_setting("ai_base_url", base_url)) or base_url
+            system_prompt = (await db.get_setting("ai_system_prompt", system_prompt)) or system_prompt
+
+        return {
+            "provider": provider.lower(),
+            "api_key": api_key,
+            "model": model,
+            "base_url": base_url,
+            "system_prompt": system_prompt,
+        }
+
+    async def generate_response(self, user_id: int, prompt: str, db: Optional[Any] = None) -> str:
         """Generates AI completion with conversation history."""
+        cfg = await self.resolve_config(db)
         history = self.get_user_history(user_id)
         history.append({"role": "user", "content": prompt})
 
@@ -44,24 +68,24 @@ class AIProviderService:
             self.memory[user_id] = history
 
         # If no API key configured, return informative template response
-        if not self.api_key:
+        if not cfg["api_key"]:
             return (
-                f"🤖 <b>AI Assistant ({self.provider.upper()})</b>\n\n"
+                f"🤖 <b>AI Assistant ({cfg['provider'].upper()})</b>\n\n"
                 f"You asked: <i>{prompt}</i>\n\n"
-                "💡 <i>To activate live responses, add <code>OPENAI_API_KEY</code> or <code>GEMINI_API_KEY</code> to your .env file!</i>"
+                "💡 <i>To activate live responses, configure your AI API Key in the Admin Mini App (/admin → SaaS Settings).</i>"
             )
 
-        messages = [{"role": "system", "content": self.system_prompt}] + history
+        messages = [{"role": "system", "content": cfg["system_prompt"]}] + history
 
         try:
             # Standard OpenAI / OpenAI-Compatible completion request
-            endpoint = f"{self.base_url.rstrip('/')}/chat/completions"
+            endpoint = f"{cfg['base_url'].rstrip('/')}/chat/completions"
             headers = {
-                "Authorization": f"Bearer {self.api_key}",
+                "Authorization": f"Bearer {cfg['api_key']}",
                 "Content-Type": "application/json"
             }
             payload = {
-                "model": self.model,
+                "model": cfg["model"],
                 "messages": messages,
                 "temperature": 0.7,
                 "max_tokens": 1000

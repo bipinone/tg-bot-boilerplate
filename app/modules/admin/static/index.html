@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TeleCore SaaS Admin</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117; --card: #181c26; --border: #282e3d;
+      --text: #f3f4f6; --muted: #9ca3af; --accent: #6366f1;
+      --green: #10b981; --red: #ef4444; --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px 14px 76px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    header h1 { font-size: 18px; margin: 0; }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; background: rgba(99,102,241,.2); color: #a5b4fc; }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .tab { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 7px 12px; border-radius: 8px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+    input, select, textarea { width: 100%; background: #0f1117; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 4px; }
+    textarea { min-height: 76px; resize: vertical; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .btn-sm { padding: 5px 9px; font-size: 12px; }
+    .btn-red { background: var(--red); }
+    .btn-green { background: var(--green); }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hidden { display: none; }
+    .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #111827; border: 1px solid var(--accent); padding: 8px 14px; border-radius: 999px; font-size: 12px; z-index: 99; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>⚡ TeleCore SaaS Admin</h1>
+    <span class="badge" id="statusBadge">Connecting...</span>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('dashboard', this)">Dashboard</button>
+    <button class="tab" onclick="switchTab('users', this)">Users & VIP</button>
+    <button class="tab" onclick="switchTab('texts', this)">Texts (CMS)</button>
+    <button class="tab" onclick="switchTab('settings', this)">SaaS Settings</button>
+    <button class="tab" onclick="switchTab('broadcast', this)">Broadcast</button>
+  </div>
+
+  <!-- Dashboard -->
+  <section id="tab-dashboard">
+    <div class="grid">
+      <div class="card"><div class="kpi-label">Total Users</div><div class="kpi-val" id="kpiTotal">-</div></div>
+      <div class="card"><div class="kpi-label">Active Users</div><div class="kpi-val" id="kpiActive">-</div></div>
+      <div class="card"><div class="kpi-label">Banned</div><div class="kpi-val" id="kpiBanned">-</div></div>
+      <div class="card"><div class="kpi-label">Dynamic Texts</div><div class="kpi-val" id="kpiTexts">-</div></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><div class="kpi-label">Uptime</div><div id="kpiUptime" style="font-weight:600;margin-top:4px;">-</div></div>
+        <button class="btn btn-sm" onclick="loadOverview()">Refresh</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Users -->
+  <section id="tab-users" class="hidden">
+    <div class="card">
+      <div class="row">
+        <input id="userSearch" placeholder="Search ID, @username, or name..." oninput="loadUsers()" />
+      </div>
+    </div>
+    <div id="usersList"></div>
+  </section>
+
+  <!-- Texts CMS -->
+  <section id="tab-texts" class="hidden">
+    <div class="card">
+      <div class="row">
+        <select id="textLang" onchange="loadTexts()" style="width:auto;">
+          <option value="en">English (en)</option>
+          <option value="hi">Hindi (hi)</option>
+        </select>
+        <input id="textSearch" placeholder="Filter text keys..." oninput="renderTexts()" style="flex:1;" />
+      </div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Add / Update Key</div>
+      <input id="newTextKey" placeholder="Key (e.g. welcome)" />
+      <textarea id="newTextVal" placeholder="Message text (HTML & {placeholders} supported)"></textarea>
+      <button class="btn" style="margin-top:8px;width:100%;" onclick="saveText(document.getElementById('newTextKey').value, document.getElementById('newTextVal').value)">Save Text to Database</button>
+    </div>
+    <div id="textsList"></div>
+  </section>
+
+  <!-- SaaS Settings -->
+  <section id="tab-settings" class="hidden">
+    <div class="card" id="settingsForm"></div>
+    <button class="btn" style="width:100%;" onclick="saveSettings()">Save All SaaS Settings</button>
+  </section>
+
+  <!-- Broadcast -->
+  <section id="tab-broadcast" class="hidden">
+    <div class="card">
+      <label>Target Audience</label>
+      <select id="bcTarget">
+        <option value="active">All Active Users</option>
+        <option value="vip">VIP Subscribers Only</option>
+      </select>
+      <label>HTML Message</label>
+      <textarea id="bcText" placeholder="🚀 Big update! Use <b>HTML</b> tags..."></textarea>
+      <button class="btn" style="margin-top:10px;width:100%;" onclick="sendBroadcast()">Send Broadcast Now</button>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+    const initData = tg?.initData || "";
+    let cachedTexts = [];
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      setTimeout(() => el.classList.add("hidden"), 2500);
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Telegram-Init-Data": initData,
+          ...(opts.headers || {})
+        }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll("section").forEach(s => s.classList.add("hidden"));
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.remove("hidden");
+      btn.classList.add("active");
+      if (name === "users") loadUsers();
+      if (name === "texts") loadTexts();
+      if (name === "settings") loadSettings();
+    }
+
+    async function loadOverview() {
+      try {
+        const d = await api("/api/admin/overview");
+        document.getElementById("statusBadge").textContent = d.maintenance_mode ? "MAINTENANCE" : "ONLINE";
+        document.getElementById("kpiTotal").textContent = d.stats.total_users ?? 0;
+        document.getElementById("kpiActive").textContent = d.stats.active_users ?? 0;
+        document.getElementById("kpiBanned").textContent = d.stats.banned_users ?? 0;
+        document.getElementById("kpiTexts").textContent = d.total_texts ?? 0;
+        document.getElementById("kpiUptime").textContent = d.uptime_seconds + "s";
+      } catch (e) {
+        document.getElementById("statusBadge").textContent = "AUTH REQUIRED";
+        toast(e.message);
+      }
+    }
+
+    async function loadUsers() {
+      const q = encodeURIComponent(document.getElementById("userSearch").value || "");
+      const d = await api("/api/admin/users?q=" + q);
+      const box = document.getElementById("usersList");
+      box.innerHTML = d.users.map(u => `
+        <div class="card">
+          <div class="row">
+            <div>
+              <strong>${u.first_name || "User"}</strong> ${u.username ? "@" + u.username : ""}
+              <div style="font-size:11px;color:var(--muted);">ID: ${u.user_id} · Pts: ${u.points || 0} · ${u.is_vip ? "⭐ VIP" : "Free"}</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-sm ${u.is_vip ? "btn-red" : "btn-green"}" onclick="toggleVip(${u.user_id}, ${!u.is_vip})">${u.is_vip ? "Revoke VIP" : "Grant VIP"}</button>
+              <button class="btn btn-sm ${u.is_banned ? "btn-green" : "btn-red"}" onclick="toggleBan(${u.user_id}, ${!u.is_banned})">${u.is_banned ? "Unban" : "Ban"}</button>
+            </div>
+          </div>
+        </div>
+      `).join("") || "<div class='card'>No users found.</div>";
+    }
+
+    async function toggleBan(uid, ban) {
+      await api(`/api/admin/users/${uid}/ban`, { method: "POST", body: JSON.stringify({ is_banned: ban }) });
+      toast(ban ? "User banned" : "User unbanned");
+      loadUsers();
+    }
+
+    async function toggleVip(uid, grant) {
+      await api(`/api/admin/users/${uid}/vip`, { method: "POST", body: JSON.stringify({ grant, days: 30 }) });
+      toast(grant ? "VIP granted (30d)" : "VIP revoked");
+      loadUsers();
+    }
+
+    async function loadTexts() {
+      const lang = document.getElementById("textLang").value;
+      const d = await api("/api/admin/texts?lang=" + lang);
+      cachedTexts = d.texts || [];
+      renderTexts();
+    }
+
+    function renderTexts() {
+      const q = (document.getElementById("textSearch").value || "").toLowerCase();
+      const filtered = cachedTexts.filter(t => t.key.toLowerCase().includes(q) || t.value.toLowerCase().includes(q));
+      document.getElementById("textsList").innerHTML = filtered.map(t => `
+        <div class="card">
+          <div class="row"><strong style="font-size:13px;">${t.key}</strong><span class="badge">${t.lang}</span></div>
+          <textarea id="txt_${t.key}">${t.value.replace(/</g, "&lt;")}</textarea>
+          <button class="btn btn-sm" style="margin-top:6px;" onclick="saveText('${t.key}', document.getElementById('txt_${t.key}').value)">Update</button>
+        </div>
+      `).join("");
+    }
+
+    async function saveText(key, value) {
+      if (!key) return toast("Key required");
+      const lang = document.getElementById("textLang").value;
+      await api("/api/admin/texts", { method: "PUT", body: JSON.stringify({ key, lang, value }) });
+      toast("Text updated live!");
+      loadTexts();
+    }
+
+    async function loadSettings() {
+      const d = await api("/api/admin/settings");
+      const s = d.settings || {};
+      const form = document.getElementById("settingsForm");
+      form.innerHTML = Object.keys(s).sort().map(k => `
+        <label>${k}</label>
+        <input data-setting="${k}" value="${String(s[k]).replace(/"/g, "&quot;")}" />
+      `).join("");
+    }
+
+    async function saveSettings() {
+      const settings = {};
+      document.querySelectorAll("[data-setting]").forEach(el => {
+        settings[el.dataset.setting] = el.value;
+      });
+      await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ settings }) });
+      toast("SaaS settings saved!");
+      loadOverview();
+    }
+
+    async function sendBroadcast() {
+      const text = document.getElementById("bcText").value.trim();
+      const target = document.getElementById("bcTarget").value;
+      if (!text) return toast("Enter a message");
+      const d = await api("/api/admin/broadcast", { method: "POST", body: JSON.stringify({ text, target }) });
+      toast(`Broadcast sent: ${d.sent}/${d.total}`);
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>

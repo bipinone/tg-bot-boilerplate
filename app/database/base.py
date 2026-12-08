@@ -160,6 +160,45 @@ class BaseDatabaseAdapter(ABC):
         """Find subscriptions expiring soon for notification/renewal."""
         return []
 
+    async def revoke_subscription(self, user_id: int) -> bool:
+        """Deactivate all active subscriptions for user."""
+        return False
+
+    # --- Dynamic SaaS Settings & Texts (CMS) ---
+    async def get_all_settings(self) -> Dict[str, str]:
+        """Retrieve all dynamic system settings."""
+        return {}
+
+    async def delete_setting(self, key: str) -> bool:
+        """Delete a dynamic system setting."""
+        return False
+
+    async def get_text(self, key: str, lang: str = "en") -> Optional[str]:
+        """Retrieve a dynamic bot text from DB."""
+        return None
+
+    async def set_text(self, key: str, lang: str, value: str) -> None:
+        """Upsert a dynamic bot text in DB."""
+        pass
+
+    async def get_all_texts(self, lang: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Retrieve all dynamic bot texts (optionally filtered by lang)."""
+        return []
+
+    async def delete_text(self, key: str, lang: str) -> bool:
+        """Delete a dynamic bot text from DB."""
+        return False
+
+    # --- Admin User Management ---
+    async def search_users(self, query: str = "", limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        """Search and paginate users."""
+        return []
+
+    async def adjust_user_points(self, user_id: int, delta: int) -> int:
+        """Add or subtract points/credits for user and return new balance."""
+        return 0
+        return []
+
     @abstractmethod
     async def close(self) -> None:
 

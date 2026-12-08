@@ -18,6 +18,8 @@ from app.services.health import HealthServer
 from app.bot.middlewares.rate_limit import RateLimitMiddleware
 from app.bot.middlewares.ban import BanCheckMiddleware
 from app.modules.i18n.middleware import I18nMiddleware
+from app.modules.i18n.service import i18n
+from app.modules.admin.webapp import AdminWebApp
 from app.bot.handlers.common import router as common_router
 
 # Feature module routers
@@ -127,6 +129,7 @@ def create_dispatcher(db: DatabaseSession, tg_logger: TelegramLogService) -> Dis
 async def run_polling(bot: Bot, dp: Dispatcher, db: DatabaseSession, tg_logger: TelegramLogService):
     """Starts polling loop."""
     await db.init_models()
+    await i18n.sync_with_db(db)
     bot_info = await bot.get_me()
     logger.info("Starting TeleCore bot @%s in POLLING mode...", bot_info.username)
 
@@ -142,10 +145,12 @@ async def run_polling(bot: Bot, dp: Dispatcher, db: DatabaseSession, tg_logger: 
 async def run_webhook(bot: Bot, dp: Dispatcher, db: DatabaseSession, tg_logger: TelegramLogService):
     """Starts aiohttp server for Webhook mode."""
     await db.init_models()
+    await i18n.sync_with_db(db)
     bot_info = await bot.get_me()
     from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
     app = web.Application()
+    AdminWebApp(db=db, bot=bot).register_routes(app)
     webhook_handler = SimpleRequestHandler(dispatcher=dp, bot=bot)
     webhook_handler.register(app, path=config.webhook.path)
     setup_application(app, dp, bot=bot)
@@ -179,8 +184,8 @@ async def main():
     tg_logger = TelegramLogService(bot, db=db)
     dp = create_dispatcher(db, tg_logger)
 
-    # Start Cloud Health Server (concurrent liveness probe)
-    health_server = HealthServer(db)
+    # Start Cloud Health & SaaS Admin Mini App Server
+    health_server = HealthServer(db, bot=bot)
     await health_server.start()
 
     # Start Background Task Scheduler (cron & recurring maintenance)

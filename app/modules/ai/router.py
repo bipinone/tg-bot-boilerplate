@@ -1,12 +1,13 @@
 from aiogram import Router
 from aiogram.filters import Command
 from aiogram.types import Message
+from app.database.session import DatabaseSession
 from app.modules.ai.service import ai_service
 
 router = Router(name="ai_module")
 
 @router.message(Command("ai", "ask"))
-async def ai_query_handler(message: Message):
+async def ai_query_handler(message: Message, db: DatabaseSession):
     """Handles AI queries with per-user conversation memory."""
     prompt = " ".join(message.text.split()[1:])
     if not prompt:
@@ -20,7 +21,7 @@ async def ai_query_handler(message: Message):
         return
 
     status_msg = await message.reply("💭 <i>Generating response...</i>", parse_mode="HTML")
-    response_text = await ai_service.generate_response(user_id=message.from_user.id, prompt=prompt)
+    response_text = await ai_service.generate_response(user_id=message.from_user.id, prompt=prompt, db=db)
 
     try:
         await status_msg.edit_text(response_text, parse_mode="HTML")
@@ -35,13 +36,14 @@ async def clear_ai_memory_handler(message: Message):
     await message.reply("🧹 AI conversation memory has been cleared!", parse_mode="HTML")
 
 @router.message(Command("ai_model"))
-async def ai_model_info_handler(message: Message):
+async def ai_model_info_handler(message: Message, db: DatabaseSession):
     """Displays active AI provider and model."""
+    cfg = await ai_service.resolve_config(db)
     info = (
         "🤖 <b>AI Provider Configuration:</b>\n\n"
-        f"• <b>Provider:</b> <code>{ai_service.provider.upper()}</code>\n"
-        f"• <b>Model:</b> <code>{ai_service.model}</code>\n"
-        f"• <b>Endpoint:</b> <code>{ai_service.base_url}</code>\n"
+        f"• <b>Provider:</b> <code>{cfg['provider'].upper()}</code>\n"
+        f"• <b>Model:</b> <code>{cfg['model']}</code>\n"
+        f"• <b>Endpoint:</b> <code>{cfg['base_url']}</code>\n"
         f"• <b>Memory Window:</b> <code>{ai_service.max_memory_turns} turns</code>"
     )
     await message.reply(info, parse_mode="HTML")

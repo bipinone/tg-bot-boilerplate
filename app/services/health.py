@@ -1,18 +1,22 @@
 import time
 import datetime
 import logging
+from typing import Any, Optional
 from aiohttp import web
 from app.config import config
 from app.database.session import DatabaseSession
+from app.modules.admin.webapp import AdminWebApp
 
 logger = logging.getLogger(__name__)
 
 class HealthServer:
-    """Lightweight HTTP server for cloud liveness probes and uptime monitors."""
-    def __init__(self, db: DatabaseSession):
+    """Lightweight HTTP server for cloud liveness probes, metrics, and the SaaS Admin Mini App."""
+    def __init__(self, db: DatabaseSession, bot: Optional[Any] = None):
         self.db = db
+        self.bot = bot
         self.start_time = time.time()
         self.app = web.Application()
+        self.admin_webapp = AdminWebApp(db=db, bot=bot, start_time=self.start_time)
         self.setup_routes()
         self.runner = None
 
@@ -20,6 +24,7 @@ class HealthServer:
         self.app.router.add_get("/", self.handle_root)
         self.app.router.add_get("/health", self.handle_health)
         self.app.router.add_get("/metrics", self.handle_metrics)
+        self.admin_webapp.register_routes(self.app)
 
     async def handle_root(self, request: web.Request) -> web.Response:
         return web.json_response({

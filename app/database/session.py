@@ -174,6 +174,7 @@ class DatabaseSession:
         """Updates dynamic setting and purges setting cache."""
         await self.adapter.set_setting(key, value)
         self.cache.delete(f"setting:{key}")
+        self.cache.delete("settings:all")
 
     async def get_setting(self, key: str, default: Optional[str] = None) -> Optional[str]:
         """Cached sub-millisecond check for dynamic settings."""
@@ -186,9 +187,6 @@ class DatabaseSession:
         if val is not None:
             self.cache.set(cache_key, val, ttl=30.0)
         return val
-
-    async def get_all_settings(self) -> Dict[str, str]:
-        return await self.adapter.get_all_settings()
 
     async def set_user_language(self, user_id: int, language_code: str) -> bool:
         self.cache.delete(f"user:{user_id}")
@@ -263,6 +261,46 @@ class DatabaseSession:
 
     async def get_expiring_subscriptions(self, within_days: int = 1) -> List[Dict[str, Any]]:
         return await self.adapter.get_expiring_subscriptions(within_days)
+
+    async def revoke_subscription(self, user_id: int) -> bool:
+        self.cache.delete(f"sub:{user_id}")
+        return await self.adapter.revoke_subscription(user_id)
+
+    # --- Dynamic SaaS Settings & Texts (CMS) ---
+
+    async def get_all_settings(self) -> Dict[str, str]:
+        cached = self.cache.get("settings:all")
+        if cached is not None:
+            return cached
+        data = await self.adapter.get_all_settings()
+        self.cache.set("settings:all", data, ttl=30.0)
+        return data
+
+    async def delete_setting(self, key: str) -> bool:
+        self.cache.delete(f"setting:{key}")
+        self.cache.delete("settings:all")
+        return await self.adapter.delete_setting(key)
+
+    async def get_text(self, key: str, lang: str = "en") -> Optional[str]:
+        return await self.adapter.get_text(key, lang)
+
+    async def set_text(self, key: str, lang: str, value: str) -> None:
+        self.cache.delete("texts:all")
+        await self.adapter.set_text(key, lang, value)
+
+    async def get_all_texts(self, lang: Optional[str] = None) -> List[Dict[str, Any]]:
+        return await self.adapter.get_all_texts(lang)
+
+    async def delete_text(self, key: str, lang: str) -> bool:
+        self.cache.delete("texts:all")
+        return await self.adapter.delete_text(key, lang)
+
+    async def search_users(self, query: str = "", limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        return await self.adapter.search_users(query=query, limit=limit, offset=offset)
+
+    async def adjust_user_points(self, user_id: int, delta: int) -> int:
+        self.cache.delete(f"user:{user_id}")
+        return await self.adapter.adjust_user_points(user_id, delta)
 
     async def close(self) -> None:
         """Releases database connections and pools."""

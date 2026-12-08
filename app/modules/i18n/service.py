@@ -33,6 +33,39 @@ class I18nService:
             except Exception as e:
                 logger.error("Failed loading locale file %s: %s", file_path, e)
 
+    async def sync_with_db(self, db: Any) -> None:
+        """Seeds default locale keys into DB if missing, then loads all DB texts into cache."""
+        existing_rows = await db.get_all_texts()
+        existing = {(r["lang"], r["key"]): r["value"] for r in existing_rows}
+
+        for lang, mapping in self._translations.items():
+            for key, val in mapping.items():
+                if (lang, key) not in existing:
+                    await db.set_text(key, lang, val)
+                    existing[(lang, key)] = val
+
+        for (lang, key), val in existing.items():
+            self._translations.setdefault(lang, {})[key] = val
+        logger.info("Synced %d dynamic bot texts from database.", len(existing))
+
+    async def set_text(self, db: Any, key: str, lang: str, value: str) -> None:
+        """Updates a dynamic bot text in DB and live in-memory cache."""
+        lang_code = (lang or "en").lower()
+        await db.set_text(key, lang_code, value)
+        self._translations.setdefault(lang_code, {})[key] = value
+
+    async def delete_text(self, db: Any, key: str, lang: str) -> bool:
+        """Deletes a dynamic bot text from DB and in-memory cache."""
+        lang_code = (lang or "en").lower()
+        ok = await db.delete_text(key, lang_code)
+        if lang_code in self._translations:
+            self._translations[lang_code].pop(key, None)
+        return ok
+
+    def get_all_cached(self) -> Dict[str, Dict[str, str]]:
+        """Returns a copy of all cached translations."""
+        return {lang: dict(keys) for lang, keys in self._translations.items()}
+
     def t(self, key: str, lang: str = "en", **kwargs: Any) -> str:
         """Translates a key into the target language with formatting kwargs and English fallback."""
         lang_code = lang.lower() if lang else "en"

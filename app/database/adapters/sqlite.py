@@ -63,6 +63,16 @@ class SQLiteAdapter(BaseDatabaseAdapter):
                 )
             """)
 
+            await db.execute("""
+                CREATE TABLE IF NOT EXISTS bot_texts (
+                    lang TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (lang, key)
+                )
+            """)
+
             # Groups & Supergroups
             await db.execute("""
                 CREATE TABLE IF NOT EXISTS groups (
@@ -416,6 +426,90 @@ class SQLiteAdapter(BaseDatabaseAdapter):
             """, (now_dt.isoformat(), target_dt.isoformat())) as cur:
                 rows = await cur.fetchall()
                 return [dict(r) for r in rows]
+
+    async def revoke_subscription(self, user_id: int) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute("UPDATE subscriptions SET is_active = 0 WHERE user_id = ? AND is_active = 1", (user_id,))
+            await db.commit()
+            return cur.rowcount > 0
+
+    async def get_all_settings(self) -> Dict[str, str]:
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute("SELECT key, value FROM system_settings") as cur:
+                rows = await cur.fetchall()
+                return {r[0]: r[1] for r in rows}
+
+    async def delete_setting(self, key: str) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute("DELETE FROM system_settings WHERE key = ?", (key,))
+            await db.commit()
+            return cur.rowcount > 0
+
+    async def get_text(self, key: str, lang: str = "en") -> Optional[str]:
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute("SELECT value FROM bot_texts WHERE lang = ? AND key = ?", (lang, key)) as cur:
+                row = await cur.fetchone()
+                return row[0] if row else None
+
+    async def set_text(self, key: str, lang: str, value: str) -> None:
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("""
+                INSERT INTO bot_texts (lang, key, value, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(lang, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+            """, (lang, key, value, now))
+            await db.commit()
+
+    async def get_all_texts(self, lang: Optional[str] = None) -> List[Dict[str, Any]]:
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+            if lang:
+                q = "SELECT lang, key, value, updated_at FROM bot_texts WHERE lang = ? ORDER BY key"
+                params: tuple = (lang,)
+            else:
+                q = "SELECT lang, key, value, updated_at FROM bot_texts ORDER BY lang, key"
+                params = ()
+            async with db.execute(q, params) as cur:
+                rows = await cur.fetchall()
+                return [dict(r) for r in rows]
+
+    async def delete_text(self, key: str, lang: str) -> bool:
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute("DELETE FROM bot_texts WHERE lang = ? AND key = ?", (lang, key))
+            await db.commit()
+            return cur.rowcount > 0
+
+    async def search_users(self, query: str = "", limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
+        now_str = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+            like = f"%{query.strip()}%"
+            sql = """
+                SELECT u.*,
+                       EXISTS(
+                           SELECT 1 FROM subscriptions s
+                           WHERE s.user_id = u.user_id AND s.is_active = 1 AND s.end_date > ?
+                       ) AS is_vip
+                FROM users u
+            """
+            params: list = [now_str]
+            if query.strip():
+                sql += " WHERE CAST(u.user_id AS TEXT) LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(u.first_name,'') LIKE ?"
+                params.extend([like, like, like])
+            sql += " ORDER BY u.updated_at DESC LIMIT ? OFFSET ?"
+            params.extend([limit, offset])
+            async with db.execute(sql, tuple(params)) as cur:
+                rows = await cur.fetchall()
+                return [dict(r) for r in rows]
+
+    async def adjust_user_points(self, user_id: int, delta: int) -> int:
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("UPDATE users SET points = MAX(0, COALESCE(points, 0) + ?) WHERE user_id = ?", (delta, user_id))
+            await db.commit()
+            async with db.execute("SELECT COALESCE(points, 0) FROM users WHERE user_id = ?", (user_id,)) as cur:
+                row = await cur.fetchone()
+                return int(row[0]) if row else 0
 
     async def close(self) -> None:
         pass

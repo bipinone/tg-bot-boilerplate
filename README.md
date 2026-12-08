@@ -28,6 +28,12 @@ Most Telegram bot starters provide only a basic `/start` handler, forcing develo
 
 **TeleCore** is an extensible, production-oriented starter kit designed to serve as the immediate base for any Telegram bot project — whether you are building an AI assistant, a community manager, a subscription SaaS, a referral campaign, an e-commerce storefront, or a Telegram Mini App.
 
+### SaaS Mini App Admin & Zero-Clutter `.env`
+
+- **2-Variable `.env` Setup:** Only `BOT_TOKEN` and `ADMIN_IDS` are required in `.env`. Everything else (AI API keys/models, Force-Sub channels, Telegram Stars pricing, rate limits, referral rewards, maintenance mode, and module toggles) is managed live inside the Admin Panel and persisted in the database.
+- **Telegram WebApp Mini App Admin (`/admin`):** Chat-based `/admin` inline menu clutter has been removed from the bot. Admins get a single `/admin` launcher that opens an embedded **SaaS Admin Mini App** (`/admin`), secured via Telegram `initData` HMAC-SHA256 verification.
+- **Database-Driven Dynamic Texts (CMS):** All bot texts (`en`, `hi`, and custom keys) are stored in the `bot_texts` database table with sub-millisecond in-memory caching—edit any message live from the Mini App without restarting the bot.
+
 ---
 
 ### System Architecture
