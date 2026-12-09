@@ -9,6 +9,11 @@ router = Router(name="ai_module")
 @router.message(Command("ai", "ask"))
 async def ai_query_handler(message: Message, db: DatabaseSession):
     """Handles AI queries with per-user conversation memory."""
+    enabled = await db.get_setting("ai_enabled", "true")
+    if enabled and enabled.lower() not in ("true", "1", "yes", "on"):
+        await message.reply("⚠️ AI Assistant is currently disabled by the administrator.")
+        return
+
     prompt = " ".join(message.text.split()[1:])
     if not prompt:
         await message.reply(

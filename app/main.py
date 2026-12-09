@@ -86,34 +86,14 @@ def create_dispatcher(db: DatabaseSession, tg_logger: TelegramLogService) -> Dis
     dp.include_router(groups_router)
     dp.include_router(subscriptions_router)
 
-    # Pluggable Feature Modules
-    if config.modules.admin:
-        logger.info("Module ENABLED: Admin Suite")
-        dp.include_router(admin_router)
-
-    if config.modules.broadcast:
-        logger.info("Module ENABLED: Broadcast Engine")
-        dp.include_router(broadcast_router)
-
-    if config.modules.referrals:
-        logger.info("Module ENABLED: Referral Program")
-        dp.include_router(referrals_router)
-
-    if config.modules.ai:
-        logger.info("Module ENABLED: AI Assistant")
-        dp.include_router(ai_router)
-
-    if config.modules.miniapp:
-        logger.info("Module ENABLED: Telegram Mini App")
-        dp.include_router(miniapp_router)
-
-    if config.modules.payments:
-        logger.info("Module ENABLED: Telegram Stars & Payments")
-        dp.include_router(payments_router)
-
-    if config.support.enabled:
-        logger.info("Module ENABLED: Two-Way Topic Live Support Chat")
-        dp.include_router(support_router)
+    # Pluggable Feature Modules (always wired; controlled live via DB SaaS Settings in Admin Mini App)
+    dp.include_router(admin_router)
+    dp.include_router(broadcast_router)
+    dp.include_router(referrals_router)
+    dp.include_router(ai_router)
+    dp.include_router(miniapp_router)
+    dp.include_router(payments_router)
+    dp.include_router(support_router)
 
     # Global Error Handler
     @dp.error()

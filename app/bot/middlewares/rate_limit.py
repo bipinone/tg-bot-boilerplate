@@ -18,10 +18,20 @@ class RateLimitMiddleware(BaseMiddleware):
     ) -> Any:
         user = getattr(event, "from_user", None)
         if user and not user.is_bot:
+            limit = self.limit
+            db = data.get("db")
+            if db:
+                db_limit = await db.get_setting("rate_limit_seconds")
+                if db_limit is not None:
+                    try:
+                        limit = max(0.0, float(db_limit))
+                    except ValueError:
+                        pass
+
             now = time.time()
             last_action = self.user_timestamps.get(user.id, 0.0)
 
-            if now - last_action < self.limit:
+            if limit > 0 and now - last_action < limit:
                 if isinstance(event, Message):
                     await event.reply("⚠️ Slow down! You are sending commands too quickly.")
                 return None

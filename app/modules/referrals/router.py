@@ -8,6 +8,11 @@ router = Router(name="referrals_module")
 @router.message(Command("ref", "referral", "invite"))
 async def referral_command(message: Message, bot: Bot, db: DatabaseSession):
     """Generates unique referral link and displays user referral stats."""
+    enabled = await db.get_setting("referrals_enabled", "true")
+    if enabled and enabled.lower() not in ("true", "1", "yes", "on"):
+        await message.reply("⚠️ Referral program is currently disabled.")
+        return
+
     bot_info = await bot.get_me()
     user_id = message.from_user.id
     ref_link = f"https://t.me/{bot_info.username}?start=ref_{user_id}"

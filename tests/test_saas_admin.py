@@ -139,3 +139,21 @@ class TestSaaSAdminMiniApp(AioHTTPTestCase):
         r_ban = await self.client.post("/api/admin/users/555/ban", headers=hdr, json={"is_banned": True})
         self.assertEqual(r_ban.status, 200)
         self.assertTrue(await self.db.is_user_banned(555))
+
+    async def test_rate_limit_middleware_reads_db_setting(self):
+        from types import SimpleNamespace
+        from app.bot.middlewares.rate_limit import RateLimitMiddleware
+
+        mw = RateLimitMiddleware(limit_seconds=5.0)
+        await self.db.set_setting("rate_limit_seconds", "0.0")
+        calls = 0
+
+        async def dummy_handler(event, data):
+            nonlocal calls
+            calls += 1
+            return "ok"
+
+        fake_event = SimpleNamespace(from_user=SimpleNamespace(id=777, is_bot=False))
+        await mw(dummy_handler, fake_event, {"db": self.db})
+        await mw(dummy_handler, fake_event, {"db": self.db})
+        self.assertEqual(calls, 2)

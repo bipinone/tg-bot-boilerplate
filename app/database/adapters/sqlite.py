@@ -162,7 +162,7 @@ class SQLiteAdapter(BaseDatabaseAdapter):
             db.row_factory = aiosqlite.Row
             async with db.execute("""
                 SELECT user_id, username, first_name, last_name, language_code, referrer_id, points, is_banned, created_at 
-                FROM users ORDER BY created_at DESC
+                FROM users ORDER BY created_at DESC, rowid DESC
             """) as cursor:
                 rows = await cursor.fetchall()
                 return [dict(r) for r in rows]
